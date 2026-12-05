@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: lawagent-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lawagent
+      POSTGRES_PASSWORD: lawagent
+      POSTGRES_DB: lawagent
+      TZ: Asia/Shanghai
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - lawagent_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lawagent -d lawagent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  lawagent_pgdata:
+    name: lawagent_pgdata

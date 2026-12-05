@@ -1,0 +1,40 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Runtime data
+logs/*
+!logs/.gitkeep
+
+# Browser login profile (contains cookies/credentials)
+browser_profile/*
+!browser_profile/.gitkeep
+
+# Agent workspace (downloaded documents, memories, scratch files)
+agent_space/*
+!agent_space/.gitkeep
+!agent_space/downloads/
+agent_space/downloads/*
+!agent_space/downloads/.gitkeep
+!agent_space/memories/
+agent_space/memories/*
+!agent_space/memories/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

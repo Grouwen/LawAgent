@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from app.agent.core.llm import build_browser_llm
+from app.config.settings import Settings
+
+
+def _settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {"browser_context_window": 64000, **overrides}
+    return Settings(_env_file=None, **values)
+
+
+def test_browser_context_window_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BROWSER_CONTEXT_WINDOW", raising=False)
+    with pytest.raises(ValidationError, match="BROWSER_CONTEXT_WINDOW"):
+        Settings(_env_file=None)
+
+
+def test_empty_browser_context_window_fails() -> None:
+    with pytest.raises(ValidationError, match="BROWSER_CONTEXT_WINDOW"):
+        Settings(_env_file=None, browser_context_window="")
+
+
+def test_browser_context_window_must_be_sane() -> None:
+    with pytest.raises(ValidationError, match="至少为 4096"):
+        Settings(_env_file=None, browser_context_window=1024)
+
+
+def test_browser_context_window_is_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BROWSER_CONTEXT_WINDOW", "128000")
+    settings = Settings(_env_file=None)
+    assert settings.browser_context_window == 128000
+
+
+def test_anthropic_browser_model_gets_the_window_without_losing_capabilities() -> None:
+    settings = _settings(
+        browser_llm_provider="anthropic",
+        browser_context_window=65536,
+    )
+    llm = build_browser_llm(settings)
+    assert llm.context_window == 65536
+    # A partial profile override merges over the inferred one.
+    assert llm.profile["supports_tools"] is True
+    assert llm.profile["supports_image_input"] is True
+
+
+def test_openai_browser_model_gets_the_window_without_losing_compat_flags() -> None:
+    settings = _settings(
+        browser_llm_provider="openai",
+        browser_context_window=32768,
+        browser_llm_base_url="http://127.0.0.1:9/v1",
+    )
+    llm = build_browser_llm(settings)
+    assert llm.context_window == 32768
+    # browser-use's compatibility flags survive the override.
+    assert llm.profile["openai_supports_strict_tool_definition"] is False
