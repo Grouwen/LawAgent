@@ -75,6 +75,19 @@ class ScriptedChatModel(BaseChatModel):
             raise RuntimeError("boom")
         metadata = {"model_name": "scripted-model"}
         blocks = step.get("usage_stream", [])
+        if step.get("thinking"):
+            yield ChatGenerationChunk(
+                message=AIMessageChunk(
+                    content=[{"type": "thinking", "thinking": step["thinking"]}]
+                )
+            )
+        if step.get("reasoning_content"):
+            yield ChatGenerationChunk(
+                message=AIMessageChunk(
+                    content="",
+                    additional_kwargs={"reasoning_content": step["reasoning_content"]},
+                )
+            )
 
         def usage_chunk(usage: dict[str, Any]) -> ChatGenerationChunk:
             return ChatGenerationChunk(
@@ -262,8 +275,9 @@ def _build_service(
     script: list[dict[str, Any]],
     tools: list[Any],
     thread_repo: FakeThreadRepository | None = None,
+    settings: Settings | None = None,
 ) -> tuple[ChatService, FakeUsageRepository, FakeThreadRepository]:
-    settings = Settings(
+    settings = settings or Settings(
         _env_file=None, agent_max_iterations=12, browser_context_window=64000
     )
     runtime = SimpleNamespace(
@@ -464,6 +478,100 @@ async def test_ask_user_carries_multiple_questions_and_numbered_answers() -> Non
         "1. 合同是什么时候签订的？ → 2026 年\n"
         "2. 有没有书面合同？ → 有"
     )
+
+
+async def test_streams_thinking_before_the_answer() -> None:
+    service, _, _ = _build_service(
+        [
+            {
+                "type": "final",
+                "content": "答案。",
+                "thinking": "先确认合同形式，再判断效力。",
+            }
+        ],
+        [build_ask_user_tool()],
+    )
+
+    events = [item async for item in service.stream_chat("合同有效吗？", thread_id="tthink")]
+    thinking = next(item for item in events if item.event == "thinking")
+    assert thinking.data == {"content": "先确认合同形式，再判断效力。", "segment": 0}
+
+    final = next(item for item in events if item.event == "final")
+    assert final.data["content"] == "答案。"
+    # Thinking is live-only and never leaks into the visible answer or tokens.
+    assert all(
+        "先确认合同形式" not in item.data.get("content", "")
+        for item in events
+        if item.event in {"token", "final"}
+    )
+
+    state = await service.get_thread_state("tthink")
+    assistant = [message for message in state.messages if message.role == "assistant"]
+    assert assistant[-1].content == "答案。"
+
+
+async def test_streams_openai_style_reasoning_content() -> None:
+    service, _, _ = _build_service(
+        [
+            {
+                "type": "final",
+                "content": "答案。",
+                "reasoning_content": "先查法条。",
+            }
+        ],
+        [build_ask_user_tool()],
+    )
+
+    events = [item async for item in service.stream_chat("合同有效吗？", thread_id="tthink2")]
+    thinking = next(item for item in events if item.event == "thinking")
+    assert thinking.data["content"] == "先查法条。"
+
+
+async def test_iteration_limit_generates_a_summary_instead_of_a_notice() -> None:
+    settings = Settings(
+        _env_file=None, agent_max_iterations=2, browser_context_window=64000
+    )
+    service, usage_repo, _ = _build_service(
+        [
+            {"type": "tool", "name": "search_law_library", "args": {"query": "A"}, "id": "c1"},
+            {"type": "tool", "name": "search_law_library", "args": {"query": "B"}, "id": "c2"},
+            {
+                "type": "final",
+                "content": "阶段性总结：根据已有条文[S-1a2b3c4d]，先给出可确定的结论。",
+            },
+        ],
+        [fake_search_law],
+        settings=settings,
+    )
+
+    events = [item async for item in service.stream_chat("遗产怎么分？", thread_id="tlimit")]
+    final = next(item for item in events if item.event == "final")
+
+    assert final.data["content"].startswith("阶段性总结")
+    assert "本轮工具调用已达到上限" not in final.data["content"]
+    # The summary is a real model call: two agent calls plus the limit call.
+    usage = next(item for item in events if item.event == "usage")
+    assert usage.data["main_llm"]["requests"] == 3
+    assert usage_repo.records[-1][0].main_llm.requests == 3
+
+
+async def test_iteration_limit_falls_back_when_the_summary_call_fails() -> None:
+    settings = Settings(
+        _env_file=None, agent_max_iterations=2, browser_context_window=64000
+    )
+    service, _, _ = _build_service(
+        [
+            {"type": "tool", "name": "search_law_library", "args": {"query": "A"}, "id": "c1"},
+            {"type": "tool", "name": "search_law_library", "args": {"query": "B"}, "id": "c2"},
+            {"type": "error"},
+        ],
+        [fake_search_law],
+        settings=settings,
+    )
+
+    events = [item async for item in service.stream_chat("遗产怎么分？", thread_id="tlimit2")]
+    final = next(item for item in events if item.event == "final")
+    assert "没能生成完整的阶段性总结" in final.data["content"]
 
 
 async def test_history_numbers_citations_per_turn() -> None:

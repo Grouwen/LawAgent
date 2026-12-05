@@ -42,6 +42,10 @@ _RETRIEVAL_TOOLS = {
     "search_judgment_library",
 }
 
+# Nodes whose model calls stream to the client and count toward token usage.
+# `limit` makes one final, tool-free summarization call at the iteration cap.
+_MODEL_NODES = {"agent", "limit"}
+
 _CITATION_MARKER_RE = re.compile(
     r"\s*(?:\[|【)\s*(?:[Ss]-[0-9a-fA-F]{6,12}|\d{1,3})\s*(?:\]|】)"
 )
@@ -77,6 +81,32 @@ def content_text(content: Any) -> str:
                 parts.append(str(block.get("text") or ""))
         return "".join(parts)
     return str(content)
+
+
+def thinking_text(content: Any, additional_kwargs: Any = None) -> str:
+    """The model's reasoning deltas, kept separate from the visible answer.
+
+    Anthropic-style streams carry `{"type": "thinking", "thinking": "..."}`
+    blocks; some OpenAI-compatible gateways put the text in
+    `additional_kwargs["reasoning_content"]` instead. Redacted thinking is not
+    exposed.
+    """
+    parts: list[str] = []
+    if isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") not in {
+                "thinking",
+                "reasoning",
+            }:
+                continue
+            value = block.get("thinking") or block.get("reasoning") or block.get("text")
+            if isinstance(value, str) and value:
+                parts.append(value)
+    if not parts and isinstance(additional_kwargs, dict):
+        value = additional_kwargs.get("reasoning_content")
+        if isinstance(value, str) and value:
+            parts.append(value)
+    return "".join(parts)
 
 
 def _message_text(message: Any) -> str:
@@ -600,7 +630,7 @@ class ChatService:
                 node = metadata.get("langgraph_node")
                 data = raw_event.get("data") or {}
 
-                if kind == "on_chat_model_start" and node == "agent":
+                if kind == "on_chat_model_start" and node in _MODEL_NODES:
                     if run.current and not run.current.closed:
                         tail = run.current.stream.flush()
                         if tail:
@@ -617,7 +647,7 @@ class ChatService:
                     run.llm_started = time.perf_counter()
                     run.llm_input = data.get("input")
 
-                elif kind == "on_chat_model_stream" and node == "agent":
+                elif kind == "on_chat_model_stream" and node in _MODEL_NODES:
                     chunk = data.get("chunk")
                     if run.llm is None:
                         run.llm = UsageTracker(model=self.settings.llm_model)
@@ -625,6 +655,16 @@ class ChatService:
                     # the configured one, which only seeds the tracker.
                     run.llm.observe(usage_from_message(chunk))
                     run.llm_chunks += 1
+                    thinking = thinking_text(
+                        getattr(chunk, "content", None),
+                        getattr(chunk, "additional_kwargs", None),
+                    )
+                    if thinking:
+                        if run.current is None or run.current.closed:
+                            self._start_segment(run)
+                        # Streamed live only: thinking never enters the final
+                        # answer, citations, history, or the checkpoint.
+                        yield event("thinking", content=thinking, segment=run.current.index)
                     text = content_text(getattr(chunk, "content", None))
                     if not text:
                         continue
@@ -639,7 +679,7 @@ class ChatService:
                         run.current.text += rewritten
                         yield event("token", content=rewritten, segment=run.current.index)
 
-                elif kind == "on_chat_model_end" and node == "agent":
+                elif kind == "on_chat_model_end" and node in _MODEL_NODES:
                     self._settle_llm_call(run, turn_usage, data.get("output"))
                     if run.current is None or run.current.closed:
                         self._start_segment(run)

@@ -117,6 +117,10 @@ TAVILY_API_KEY=你的key
 
 # 必填：浏览子代理模型的上下文窗口（token），按你实际使用的模型填写
 BROWSER_CONTEXT_WINDOW=64000
+# 子代理单次输出上限；Pydantic AI 默认 16384，复杂页面 + thinking 容易撞限
+BROWSER_LLM_MAX_TOKENS=32768
+# 子代理隐藏思考强度：off / low / medium / high
+BROWSER_LLM_THINKING=low
 ```
 
 **中文法律检索建议**：使用 bge-m3（1024 维）等中文 embedding，并把 `EMBEDDING_DIM=1024`。
@@ -201,6 +205,9 @@ data: {"run_id":"...","name":"search_law_library","input":"..."}
 event: tool_end
 data: {"run_id":"...","name":"search_law_library","success":true,"duration_ms":420,"sources_added":6,"usage":{"component":"embedding","input_tokens":7,"output_tokens":0,"total_tokens":7,"requests":1,"estimated":true}}
 
+event: thinking
+data: {"content":"先确认合同形式，再判断效力。","segment":1}
+
 event: token
 data: {"content":"根据《劳动合同法》第四十六条","segment":1}
 
@@ -216,6 +223,8 @@ data: {"sources":[{"index":1,"marker":"[1]","title":"《中华人民共和国劳
 event: done
 data: {"thread_id":"9f2c...","turn_id":"3a71...","interrupted":false,"finish_reason":"completed"}
 ```
+
+`thinking` 是模型思考过程的增量，只实时推送，不进入 `final`、`citations`、历史或 checkpoint；前端建议放进可折叠面板，回答开始后自动收起。
 
 ### 回答 agent 的提问
 
@@ -420,6 +429,8 @@ agent_space/downloads/ 或页面文本
 | `BROWSER_HEADLESS` | 是否无头；登录场景必须 false | false |
 | `BROWSER_USER_DATA_DIR` | 浏览器凭证目录 | browser_profile |
 | `BROWSER_LLM_*` | 浏览子代理模型；留空复用 LLM_* | 复用 |
+| `BROWSER_LLM_MAX_TOKENS` | 子代理单次输出上限（token），给 thinking + 工具调用留空间 | 32768 |
+| `BROWSER_LLM_THINKING` | 子代理隐藏思考强度：off / low / medium / high | low |
 | `BROWSER_CONTEXT_WINDOW` | **必填**：浏览子代理模型的上下文窗口（token），留空启动失败 | 无 |
 | `AGENT_MAX_ITERATIONS` | 单轮工具循环上限 | 12 |
 | `DATA_FRESHNESS_DAYS` | 来源时效提示阈值 | 180 |
@@ -501,6 +512,16 @@ uv run python -m app.main
 ### 浏览器站点改版
 
 站点技能和浏览 prompt 可能需要更新。查看 `app/agent/skills/*/SKILL.md` 中的 URL/步骤；工具会返回 `SITE_CHANGED`，不会编造页面内容。
+
+### 浏览子代理报 `Model token limit ... before any response was generated`
+
+这是**输出预算**被隐藏思考用完，不是输入上下文超限，和 `BROWSER_CONTEXT_WINDOW`、`LLM_MAX_TOKENS` 无关。
+
+- 调大 `BROWSER_LLM_MAX_TOKENS`（默认 32768）；
+- 降低 `BROWSER_LLM_THINKING`（`low` 或 `off`）；
+- 如果网关不支持 thinking 参数，用 `off` 或换一个非 thinking 的 `BROWSER_LLM_MODEL`。
+
+这个错误不会影响主模型；子代理有独立的模型配置。
 
 ## 安全与边界
 

@@ -48,6 +48,47 @@ def test_anthropic_browser_model_gets_the_window_without_losing_capabilities() -
     assert llm.profile["supports_image_input"] is True
 
 
+def test_anthropic_browser_model_gets_the_output_budget_and_thinking() -> None:
+    settings = _settings(
+        browser_llm_provider="anthropic",
+        browser_llm_max_tokens=32768,
+        browser_llm_thinking="low",
+    )
+    llm = build_browser_llm(settings)
+    assert llm.settings["max_tokens"] == 32768
+    assert llm.settings["thinking"] == "low"
+
+
+def test_browser_thinking_off_maps_to_false() -> None:
+    settings = _settings(browser_llm_provider="anthropic", browser_llm_thinking="off")
+    llm = build_browser_llm(settings)
+    assert llm.settings["thinking"] is False
+
+
+def test_openai_browser_model_gets_the_output_budget() -> None:
+    settings = _settings(
+        browser_llm_provider="openai",
+        browser_context_window=32768,
+        browser_llm_base_url="http://127.0.0.1:9/v1",
+        browser_llm_max_tokens=16384,
+    )
+    llm = build_browser_llm(settings)
+    assert llm.settings["max_tokens"] == 16384
+    # Anthropic-only setting: the OpenAI chat branch must not receive it.
+    assert "thinking" not in llm.settings
+
+
+def test_browser_output_settings_are_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BROWSER_CONTEXT_WINDOW", "128000")
+    monkeypatch.setenv("BROWSER_LLM_MAX_TOKENS", "65536")
+    monkeypatch.setenv("BROWSER_LLM_THINKING", "off")
+    settings = Settings(_env_file=None)
+    assert settings.browser_llm_max_tokens == 65536
+    assert settings.browser_llm_thinking == "off"
+
+
 def test_openai_browser_model_gets_the_window_without_losing_compat_flags() -> None:
     settings = _settings(
         browser_llm_provider="openai",

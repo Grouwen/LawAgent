@@ -57,18 +57,29 @@ def build_browser_llm(settings: Settings) -> Any:
             model,
             provider=provider,
             profile=profile,
-            settings=ModelSettings(temperature=settings.browser_llm_temperature),
+            settings=ModelSettings(
+                temperature=settings.browser_llm_temperature,
+                max_tokens=settings.browser_llm_max_tokens,
+            ),
         )
 
     from pydantic_ai.models.anthropic import AnthropicModel
     from pydantic_ai.profiles import ModelProfile
     from pydantic_ai.providers.anthropic import AnthropicProvider
+    from pydantic_ai.settings import ModelSettings
 
+    thinking: bool | str = (
+        False if settings.browser_llm_thinking == "off" else settings.browser_llm_thinking
+    )
     provider = AnthropicProvider(api_key=api_key, base_url=base_url or None)
     return AnthropicModel(
         model,
         provider=provider,
         profile=ModelProfile(context_window=window),
+        settings=ModelSettings(
+            max_tokens=settings.browser_llm_max_tokens,
+            thinking=thinking,
+        ),
     )
 
 

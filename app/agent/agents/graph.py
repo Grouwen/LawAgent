@@ -18,7 +18,7 @@ def build_legal_agent_graph(runtime: AgentRuntime, checkpointer: Any = None):
         return await agent_node(state, runtime)
 
     async def call_limit(state: AgentState) -> dict:
-        return await limit_node(state, runtime.settings.agent_max_iterations)
+        return await limit_node(state, runtime)
 
     def route(state: AgentState) -> str:
         return route_after_agent(state, runtime.settings.agent_max_iterations)

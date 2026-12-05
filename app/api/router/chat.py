@@ -18,8 +18,8 @@ _SSE_RESPONSES = {
     200: {
         "content": {"text/event-stream": {}},
         "description": (
-            "SSE 事件流：thread/token/tool_start/tool_end/browser_trace/question/usage/"
-            "citations/final/done"
+            "SSE 事件流：thread/thinking/token/tool_start/tool_end/browser_trace/"
+            "question/usage/citations/final/done"
         ),
     }
 }

@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     browser_llm_base_url: str | None = None
     browser_llm_api_key: str | None = None
     browser_llm_temperature: float = 0.0
+    # Sub-agent output budget per response. Pydantic AI's default (16,384) can be
+    # used up by hidden thinking before a tool call is emitted; a higher explicit
+    # cap leaves room for both. The provider must accept it.
+    browser_llm_max_tokens: int = Field(default=32768, ge=256, le=400_000)
+    # Hidden thinking consumes the output budget. "off" disables it; "low" keeps
+    # some planning room. Sent only to Anthropic-style models.
+    browser_llm_thinking: Literal["off", "low", "medium", "high"] = "low"
 
     # ---------- agent ----------
     agent_max_iterations: int = 12

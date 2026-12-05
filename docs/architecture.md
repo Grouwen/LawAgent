@@ -32,7 +32,7 @@ agent ──(有 tool_calls)──> tools ──> agent
 - 模型：`langchain_anthropic.ChatAnthropic`，请求体为 Anthropic Messages API 格式；`LLM_BASE_URL` 可指向任何兼容服务。
 - 编排：`StateGraph` + `ToolNode` + `AsyncPostgresSaver` checkpoint。
 - 全异步：模型、工具、数据库、HTTP、浏览器均使用 async API；PDF/DOCX 解析等 CPU/阻塞任务放到线程池。
-- 轮次上限：默认 12 轮 LLM/工具循环。达到上限时 `limit` 节点会为未执行的 tool_call 补上 ToolMessage，再给出阶段性结论，保证下一轮历史合法。
+- 轮次上限：默认 12 轮 LLM/工具循环。达到上限时 `limit` 节点先为未执行的 tool_call 补上 ToolMessage，再调用一次**不绑定工具**的模型，基于已有材料生成阶段性结论；总结调用失败时给用户可读的兜底提示，保证下一轮历史合法。
 
 ## 2. 状态与持久化
 
@@ -177,6 +177,7 @@ artifact 中保留完整 metadata，供 SSE 收集。
 | `thread` | `thread_id`, `turn_id` | 会话标识与本轮 turn 标识 |
 | `assistant_start` | `segment` | 一段模型输出开始 |
 | `token` | `content`, `segment` | 流式文本，已重编号引用 |
+| `thinking` | `content`, `segment` | 模型思考过程的增量；只实时推送，不进入 final/历史 |
 | `tool_start` | `run_id`, `name`, `input` | 工具开始，input 截断 |
 | `tool_end` | `run_id`, `name`, `success`, `output`, `duration_ms`, `sources_added`, `usage` | 工具返回；`usage` 只在该工具消耗了 token 时出现（见第 10 节） |
 | `tool_error` | `run_id`, `name`, `success=false`, `error`, `duration_ms` | 工具失败，模型会收到错误并尝试修正 |
@@ -189,6 +190,7 @@ artifact 中保留完整 metadata，供 SSE 收集。
 | `error` | `message`, `error_type`, `thread_id`, `turn_id` | 执行错误 |
 
 - 长工具调用期间每 15 秒发送 `: ping` 注释心跳。
+- `thinking` 只实时推送模型的思考增量，不进入 `final`、`citations`、历史或 checkpoint；`segment` 与同一段回答的 `token` 一致。
 - `token` 是增量渲染；`final` 是完整文本，前端应以 `final` 覆盖最后一条 assistant 消息。
 - 工具失败不会中断图：`ToolNode(handle_tool_errors=True)` 会把错误作为 ToolMessage 交给模型，SSE 同时推送 `tool_error`。
 
