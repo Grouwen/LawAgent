@@ -96,11 +96,6 @@ class Settings(BaseSettings):
     max_chunks_per_document: int = 2000
 
     # ---------- fetch ----------
-    fetch_allowed_domains: Annotated[list[str], NoDecode] = [
-        "flk.npc.gov.cn",
-        "rmfyalk.court.gov.cn",
-        "wenshu.court.gov.cn",
-    ]
     fetch_max_bytes: int = 50 * 1024 * 1024
     fetch_timeout_seconds: int = 60
     browse_output_max_chars: int = 16000
@@ -112,7 +107,7 @@ class Settings(BaseSettings):
     # The runtime description sent as the first block of the system message.
     agent_doc_path: Path = PROJECT_ROOT / "app" / "agent" / "Agent.md"
 
-    @field_validator("cors_origins", "fetch_allowed_domains", mode="before")
+    @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:
         if isinstance(value, str):

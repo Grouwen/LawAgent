@@ -435,7 +435,6 @@ agent_space/downloads/ 或页面文本
 | `AGENT_MAX_ITERATIONS` | 单轮工具循环上限 | 12 |
 | `DATA_FRESHNESS_DAYS` | 来源时效提示阈值 | 180 |
 | `RETRIEVER_TOP_K` | 每次检索返回数 | 6 |
-| `FETCH_ALLOWED_DOMAINS` | `fetch_url` 域名白名单 | 三个官方站 |
 
 ## 测试
 
@@ -448,7 +447,7 @@ uv run ruff check app
 
 - 法规按“第X条”切块、案例递归切块、HTML 清洗
 - 引用标记跨 chunk 重写、未知标记、全角标记、重复引用
-- 路径穿越/URL 白名单
+- 路径穿越/URL 公网校验
 - 记忆读写与越界拒绝
 - 技能 frontmatter / 渐进式加载
 - 假模型 + LangGraph：工具事件、`ask_user` 中断、resume、来源引用全链路
@@ -525,7 +524,7 @@ uv run python -m app.main
 
 ## 安全与边界
 
-- 本项目面向个人本地使用。**不要直接暴露到公网**；没有用户认证，SSRF 防护也只覆盖 `fetch_url` 白名单。
+- 本项目面向个人本地使用。**不要直接暴露到公网**；没有用户认证，`fetch_url` 只做公网地址校验（任意域名可访问），SSRF 防护不覆盖域名层面。
 - 浏览器可以访问公网任意地址；请只让 agent 处理你信任的咨询任务。
 - 默认设置 `ANONYMIZED_TELEMETRY=false`，关闭 browser-use 的匿名遥测；如要开启，启动前自行设置该环境变量。
 - 登录凭证只保存在本地 `browser_profile/`，不要提交到 Git（已在 `.gitignore`）。

@@ -130,7 +130,8 @@ def build_browse_tool(browser: BrowserService, settings: Settings) -> BaseTool:
     ) -> tuple[str, dict]:
         """用可见浏览器完成一次网页检索/浏览/下载任务。
 
-        适用于三个需要登录的官方数据站点，以及页面需要 JavaScript 渲染的情况。
+        是 fetch_url 失败后的兜底：页面需要 JavaScript 渲染、站点交互
+        或 fetch 拿不到有效正文时使用。
         调用前先 load_skill 加载对应站点技能，按技能给出的 URL 和字段要求写 task。
         浏览器会保持登录状态；如果返回 LOGIN_REQUIRED，必须先 ask_user 让用户在
         弹出的浏览器窗口中手动登录，然后重试。

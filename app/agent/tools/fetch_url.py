@@ -20,7 +20,7 @@ from app.util.hashing import make_source_id, short_hash
 from app.util.paths import (
     detect_source_site,
     hostname_of,
-    is_allowed_url,
+    is_public_http_url,
     resolve_under,
     safe_filename,
     url_file_stem,
@@ -96,16 +96,18 @@ def build_fetch_url_tool(http_client: httpx.AsyncClient, settings: Settings) -> 
         json_body: dict[str, Any] | None = None,
         save_to: str | None = None,
     ) -> tuple[str, dict]:
-        """用 httpx 抓取官方公开页面或文件（仅限配置的域名白名单）。
+        """用 httpx 抓取公开网页或文件（任意公网地址，仅限 http/https）。
 
-        适合：法规详情页、JSON 查询接口、PDF/DOCX 下载链接。
+        官方来源的首选工具，适合：法规详情页、JSON 查询接口、PDF/DOCX 下载链接。
         页面/文件会保存到 agent_space/downloads；正文可再用 ingest_material 入库。
-        需要登录、验证码或复杂 JavaScript 的页面，改用 browse。
+        优先调用本工具；失败、需要 JavaScript 渲染或站点交互时，再改用 browse。
         """
         url = url.strip()
-        if not is_allowed_url(url, settings.fetch_allowed_domains):
-            allowed = ", ".join(settings.fetch_allowed_domains)
-            raise ValueError(f"URL 不在抓取白名单内。允许的域名：{allowed}；需要登录的页面请用 browse")
+        if not is_public_http_url(url):
+            raise ValueError(
+                "URL 必须是公网 http(s) 地址；不能是内网/本机地址、文件协议或带账号密码的链接。"
+                "需要浏览器渲染或交互的页面请用 browse"
+            )
 
         method = method.upper()
         if method == "GET" and json_body:
@@ -133,8 +135,8 @@ def build_fetch_url_tool(http_client: httpx.AsyncClient, settings: Settings) -> 
             ) as response:
                 response.raise_for_status()
                 final_url = str(response.url)
-                if not is_allowed_url(final_url, settings.fetch_allowed_domains):
-                    raise ValueError("重定向后的 URL 不在抓取白名单内")
+                if not is_public_http_url(final_url):
+                    raise ValueError("重定向后的 URL 不是公网 http(s) 地址，已中止")
 
                 content_type = response.headers.get("content-type", "")
                 chunks: list[bytes] = []

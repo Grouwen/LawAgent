@@ -72,8 +72,8 @@ def is_public_host(host: str) -> bool:
     return address.is_global
 
 
-def is_allowed_url(url: str, allowed_domains: list[str]) -> bool:
-    """Only http(s), no credentials, no IP/localhost, host matches the allowlist."""
+def is_public_http_url(url: str) -> bool:
+    """Only http(s), no credentials, no IP/localhost — any public domain."""
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -84,17 +84,7 @@ def is_allowed_url(url: str, allowed_domains: list[str]) -> bool:
     if parsed.username or parsed.password:
         return False
 
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if not is_public_host(host):
-        return False
-
-    for domain in allowed_domains:
-        domain = domain.strip().lower().strip(".")
-        if not domain:
-            continue
-        if host == domain or host.endswith("." + domain):
-            return True
-    return False
+    return is_public_host(parsed.hostname or "")
 
 
 def url_file_stem(url: str, default: str = "page") -> str:

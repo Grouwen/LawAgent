@@ -4,12 +4,10 @@ import pytest
 
 from app.util.paths import (
     detect_source_site,
-    is_allowed_url,
+    is_public_http_url,
     resolve_under,
     safe_filename,
 )
-
-ALLOWED = ["flk.npc.gov.cn", "rmfyalk.court.gov.cn", "wenshu.court.gov.cn"]
 
 
 @pytest.mark.parametrize("relative", ["../secret.txt", "../../etc/passwd", "/etc/passwd", "C:/Windows/win.ini"])
@@ -27,14 +25,14 @@ def test_safe_filename_strips_unsafe_characters() -> None:
     assert safe_filename('a<b>c:d"e/f?.pdf') == "f_.pdf"
 
 
-def test_allowed_url_rules() -> None:
-    assert is_allowed_url("https://flk.npc.gov.cn/detail?id=1", ALLOWED)
-    assert is_allowed_url("https://www.flk.npc.gov.cn/a", ALLOWED)
-    assert not is_allowed_url("https://flk.npc.gov.cn.evil.com/a", ALLOWED)
-    assert not is_allowed_url("http://127.0.0.1:5432/", ALLOWED)
-    assert not is_allowed_url("http://localhost/", ALLOWED)
-    assert not is_allowed_url("file:///etc/passwd", ALLOWED)
-    assert not is_allowed_url("https://user:pass@flk.npc.gov.cn/a", ALLOWED)
+def test_public_http_url_rules() -> None:
+    assert is_public_http_url("https://flk.npc.gov.cn/detail?id=1")
+    assert is_public_http_url("https://example.com/anything")
+    assert not is_public_http_url("http://127.0.0.1:5432/")
+    assert not is_public_http_url("http://localhost/")
+    assert not is_public_http_url("http://192.168.1.10/a")
+    assert not is_public_http_url("file:///etc/passwd")
+    assert not is_public_http_url("https://user:pass@example.com/a")
 
 
 def test_detect_source_site() -> None:

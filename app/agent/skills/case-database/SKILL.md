@@ -1,6 +1,6 @@
 ---
 name: case-database
-description: 访问人民法院案例库（rmfyalk.court.gov.cn）检索指导性案例/参考案例、提取裁判要旨并入库；含登录处理。
+description: 访问人民法院案例库（rmfyalk.court.gov.cn）检索指导性案例/参考案例、提取裁判要旨并入库。
 ---
 
 # 人民法院案例库操作技能
@@ -9,20 +9,9 @@ description: 访问人民法院案例库（rmfyalk.court.gov.cn）检索指导�
 
 用途：获取指导性案例、参考案例的入库编号、裁判要旨、基本案情、裁判理由和裁判结果。
 
-## 登录
-
-该站点通常需要登录。若 `browse` 返回 `LOGIN_REQUIRED`：
-
-1. 立即调用 `ask_user`，说明需要在弹出的浏览器窗口中手动登录人民法院案例库；
-   选项：`["已登录，请重试", "跳过该站点，改用公开来源"]`。
-2. 用户确认后，重试同一任务。浏览器会把登录状态保存在 `browser_profile/`。
-3. 用户选择跳过时，改用 `search_case_library` / `web_search`，并说明案例覆盖不完整。
-
-不要把账号密码发给任何工具，也不要尝试绕过验证码。
-
 ## 检索步骤
 
-1. 先 `load_skill("case-database")`，然后调用 `browse`：
+1. 优先尝试 `fetch_url` 直接抓取已知的目标页面；失败或需要站内检索交互时，再 `load_skill("case-database")` 并调用 `browse`：
 
    - `start_url`: `https://rmfyalk.court.gov.cn/`
    - `site`: `人民法院案例库`
