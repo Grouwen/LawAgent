@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
+
+from app.util.images import IMAGE_ID_PATTERN, MAX_IMAGES_PER_MESSAGE
 
 THREAD_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
 
@@ -11,6 +14,25 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     thread_id: str | None = Field(default=None, pattern=THREAD_ID_PATTERN)
     user_id: str = Field(default="default", pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    # Ids returned by POST /upload. Only this turn's images are sent to the
+    # model inline; history keeps the [图片: id] markers for read_image.
+    images: list[str] = Field(default_factory=list, max_length=MAX_IMAGES_PER_MESSAGE)
+
+    @field_validator("images")
+    @classmethod
+    def _validate_images(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            image_id = str(item).strip().lower()
+            if not image_id:
+                continue
+            if not re.fullmatch(IMAGE_ID_PATTERN, image_id):
+                raise ValueError(f"非法的图片 ID：{item!r}，请先调用 /upload 上传")
+            if image_id not in cleaned:
+                cleaned.append(image_id)
+        if len(cleaned) > MAX_IMAGES_PER_MESSAGE:
+            raise ValueError(f"每条消息最多携带 {MAX_IMAGES_PER_MESSAGE} 张图片")
+        return cleaned
 
 
 class ResumeRequest(BaseModel):

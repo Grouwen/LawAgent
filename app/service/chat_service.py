@@ -30,6 +30,7 @@ from app.schema.chat import (
 from app.schema.sse import SSEEvent, event
 from app.schema.usage import TokenUsage, TurnUsage, UsageTracker, usage_from_message
 from app.service.browse_trace import TRACE_EVENT
+from app.util.images import find_image_ids, strip_image_markers
 from app.util.text import truncate
 from app.util.time import format_datetime
 from app.util.tokens import estimate_tokens
@@ -54,12 +55,13 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 def _thread_title(text: str) -> str:
     """The user's first message, one line, as a conversation title."""
-    return truncate(_WHITESPACE_RE.sub(" ", text).strip(), 60, suffix="…")
+    cleaned = strip_image_markers(text)
+    return truncate(_WHITESPACE_RE.sub(" ", cleaned).strip(), 60, suffix="…") or "图片咨询"
 
 
 def _thread_preview(text: str) -> str:
     """The answer as a list preview: citation markers dropped, one line."""
-    cleaned = _CITATION_MARKER_RE.sub("", text)
+    cleaned = strip_image_markers(_CITATION_MARKER_RE.sub("", text))
     return truncate(_WHITESPACE_RE.sub(" ", cleaned).strip(), 160, suffix="…")
 
 
@@ -390,6 +392,7 @@ class ChatService:
         message: str,
         thread_id: str | None = None,
         user_id: str = "default",
+        images: list[str] | None = None,
     ) -> AsyncIterator[SSEEvent]:
         thread_id = thread_id or uuid.uuid4().hex
         config = self._config(thread_id)
@@ -413,11 +416,26 @@ class ChatService:
 
             turn_id = uuid.uuid4().hex
             yield event("thread", thread_id=thread_id, turn_id=turn_id)
-            logger.info("开始对话：thread=%s turn=%s chars=%s", thread_id, turn_id, len(message))
+            logger.info(
+                "开始对话：thread=%s turn=%s chars=%s images=%s",
+                thread_id,
+                turn_id,
+                len(message),
+                len(images or []),
+            )
             registry = await self._reset_registry(thread_id)
             await self._catalogue_start(thread_id, user_id, message)
+            # The checkpointed message stays text-only: uploaded image ids are
+            # recorded as [图片: id] markers, and the agent node re-expands the
+            # current turn's markers into inline multimodal content at model
+            # call time (see graph/nodes/agent.py).
+            user_text = message
+            image_ids = find_image_ids(message)
+            for image_id in images or []:
+                if image_id not in image_ids:
+                    user_text += f"\n[图片: {image_id}]"
             input_state = {
-                "messages": [HumanMessage(content=message)],
+                "messages": [HumanMessage(content=user_text)],
                 "iterations": 0,
                 "user_id": user_id,
                 "turn_id": turn_id,

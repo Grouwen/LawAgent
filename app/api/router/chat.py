@@ -39,6 +39,7 @@ async def chat_stream(payload: ChatRequest, request: Request) -> StreamingRespon
         message=payload.message,
         thread_id=payload.thread_id,
         user_id=payload.user_id,
+        images=payload.images,
     )
     return StreamingResponse(
         event_stream(events),

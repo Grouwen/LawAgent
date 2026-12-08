@@ -181,6 +181,11 @@ class Settings(BaseSettings):
         """Step-by-step record of every browse call (what the sub-agent did)."""
         return self.agent_space_dir / "browse_traces"
 
+    @property
+    def uploads_dir(self) -> Path:
+        """User-uploaded chat images, keyed by image id, never deleted."""
+        return self.agent_space_dir / "uploads"
+
     def ensure_directories(self) -> None:
         for directory in (
             self.logs_dir,
@@ -188,6 +193,7 @@ class Settings(BaseSettings):
             self.memory_dir,
             self.downloads_dir,
             self.browse_trace_dir,
+            self.uploads_dir,
             self.browser_user_data_dir,
             self.prompts_dir,
             self.skills_dir,

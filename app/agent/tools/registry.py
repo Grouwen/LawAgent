@@ -10,6 +10,7 @@ from app.agent.tools.browse import build_browse_tool
 from app.agent.tools.fetch_url import build_fetch_url_tool
 from app.agent.tools.ingest import build_ingest_tool
 from app.agent.tools.memory import build_memory_tool
+from app.agent.tools.read_image import build_read_image_tool
 from app.agent.tools.skills import build_skill_tool
 from app.agent.tools.web_search import build_web_search_tool
 from app.graph.context.runtime import AgentRuntime
@@ -24,7 +25,8 @@ def build_tools(runtime: AgentRuntime) -> list[BaseTool]:
 
     Current design intentionally stays under the 12-tool threshold:
       ask_user, browse, web_search, fetch_url, ingest_material, load_skill,
-      memory, search_law_library, search_case_library, search_judgment_library.
+      memory, search_law_library, search_case_library, search_judgment_library,
+      read_image.
 
     If new tools push the count above MAX_EXPOSED_TOOLS, keep the core tools
     (ask_user/browse/retrieval/ingest) and add a `tool_search` tool that
@@ -38,6 +40,7 @@ def build_tools(runtime: AgentRuntime) -> list[BaseTool]:
         build_ingest_tool(runtime.ingest),
         build_skill_tool(runtime.skills),
         build_memory_tool(runtime.memory),
+        build_read_image_tool(runtime.settings),
         *build_retriever_tools(runtime.repo, runtime.embeddings, runtime.settings),
     ]
 

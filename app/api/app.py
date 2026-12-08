@@ -29,6 +29,7 @@ from app.service.chat_service import ChatService
 from app.service.ingest_service import IngestService
 from app.service.memory_service import MemoryService
 from app.service.skill_service import SkillService
+from app.service.upload_service import UploadService
 from app.util.tokens import preload_encoding
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
             ingest_service = IngestService(settings, repo, embeddings)
             browser_service = BrowserService(settings, prompt_builder)
             llm = build_chat_model(settings)
+            upload_service = UploadService(settings.uploads_dir)
 
             runtime = AgentRuntime(
                 settings=settings,
@@ -107,6 +109,7 @@ def create_app() -> FastAPI:
             app.state.thread_repo = thread_repo
             app.state.skills = skills
             app.state.memory = memory
+            app.state.upload_service = upload_service
             app.state.browser_service = browser_service
             app.state.runtime = runtime
             app.state.graph = graph
@@ -174,6 +177,7 @@ def create_app() -> FastAPI:
             "chat_stream": f"{settings.api_prefix}/chat/stream",
             "chat_resume": f"{settings.api_prefix}/chat/resume",
             "chat_threads": f"{settings.api_prefix}/chat/threads",
+            "upload_image": f"{settings.api_prefix}/upload",
             "usage_summary": f"{settings.api_prefix}/usage/summary",
         }
 
