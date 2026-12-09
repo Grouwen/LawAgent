@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.agent.core.llm import build_browser_llm
+from app.agent.core.llm import build_browser_llm, build_chat_model
 from app.config.settings import Settings
 
 
@@ -99,3 +99,39 @@ def test_openai_browser_model_gets_the_window_without_losing_compat_flags() -> N
     assert llm.context_window == 32768
     # browser-use's compatibility flags survive the override.
     assert llm.profile["openai_supports_strict_tool_definition"] is False
+
+def test_chat_model_defaults_to_anthropic() -> None:
+    from langchain_anthropic import ChatAnthropic
+
+    settings = _settings(llm_api_key="test-key")
+    model = build_chat_model(settings)
+    assert isinstance(model, ChatAnthropic)
+
+
+def test_chat_model_openai_provider_builds_chat_openai() -> None:
+    from langchain_openai import ChatOpenAI
+
+    settings = _settings(
+        llm_provider="openai",
+        llm_api_key="test-key",
+        llm_base_url="https://example.com/v1",
+        llm_max_tokens=8192,
+    )
+    model = build_chat_model(settings)
+    assert isinstance(model, ChatOpenAI)
+    assert model.model_name == settings.llm_model
+    assert model.max_tokens == 8192
+    assert model.streaming is True
+
+
+def test_browser_llm_provider_empty_follows_main() -> None:
+    settings = _settings(llm_provider="openai", browser_llm_provider="")
+    assert settings.browser_llm_provider == "openai"
+
+    settings = _settings(llm_provider="anthropic", browser_llm_provider=None)
+    assert settings.browser_llm_provider == "anthropic"
+
+
+def test_browser_llm_provider_explicit_wins() -> None:
+    settings = _settings(llm_provider="openai", browser_llm_provider="anthropic")
+    assert settings.browser_llm_provider == "anthropic"

@@ -421,6 +421,7 @@ agent_space/downloads/ 或页面文本
 
 | 变量 | 说明 | 默认 |
 |---|---|---|
+| `LLM_PROVIDER` | 对话模型协议：anthropic / openai | anthropic |
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 对话模型 | Anthropic 官方 |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` | Embedding | OpenAI text-embedding-3-small |
 | `EMBEDDING_DIM` | 向量维度，必须与模型一致 | 1536 |

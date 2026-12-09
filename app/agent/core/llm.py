@@ -11,9 +11,28 @@ from app.config.settings import Settings
 logger = logging.getLogger(__name__)
 
 
-def build_chat_model(settings: Settings) -> ChatAnthropic:
+def build_chat_model(settings: Settings) -> Any:
+    """The main conversation model, mirroring build_browser_llm's provider
+    switch: an Anthropic-compatible or OpenAI-compatible endpoint, chosen by
+    LLM_PROVIDER. Both stream; usage tracking falls back to estimation when a
+    gateway does not report token counts.
+    """
     if not settings.llm_api_key:
         logger.warning("LLM_API_KEY 未配置，对话请求会失败")
+
+    if settings.llm_provider == "openai":
+        from langchain_openai import ChatOpenAI
+
+        return ChatOpenAI(
+            model=settings.llm_model,
+            api_key=SecretStr(settings.llm_api_key or "not-needed"),
+            base_url=settings.llm_base_url or None,
+            temperature=settings.llm_temperature,
+            max_tokens=settings.llm_max_tokens,
+            timeout=settings.llm_timeout_seconds,
+            max_retries=settings.llm_max_retries,
+            streaming=True,
+        )
 
     return ChatAnthropic(
         model=settings.llm_model,

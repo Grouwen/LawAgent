@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -38,7 +38,8 @@ class Settings(BaseSettings):
     db_min_pool: int = 1
     db_max_pool: int = 10
 
-    # ---------- main LLM (Anthropic-compatible) ----------
+    # ---------- main LLM (anthropic 或 openai 兼容接口) ----------
+    llm_provider: Literal["anthropic", "openai"] = "anthropic"
     llm_base_url: str = "https://api.anthropic.com"
     llm_api_key: str = ""
     llm_model: str = "claude-sonnet-4-5"
@@ -72,7 +73,7 @@ class Settings(BaseSettings):
     # 240k chars and compacts far too late. An empty or missing value is a
     # startup error on purpose.
     browser_context_window: int | None = Field(default=None, validate_default=True)
-    browser_llm_provider: Literal["anthropic", "openai"] = "anthropic"
+    browser_llm_provider: Literal["anthropic", "openai"] | None = None
     browser_llm_model: str | None = None
     browser_llm_base_url: str | None = None
     browser_llm_api_key: str | None = None
@@ -113,6 +114,28 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @field_validator("llm_provider", mode="before")
+    @classmethod
+    def _default_llm_provider(cls, value: object) -> object:
+        # .env 里留空（LLM_PROVIDER=）视为默认 anthropic，而不是启动报错。
+        if isinstance(value, str) and not value.strip():
+            return "anthropic"
+        return value
+
+    @field_validator("browser_llm_provider", mode="before")
+    @classmethod
+    def _unset_browser_llm_provider(cls, value: object) -> object:
+        # .env 里留空（BROWSER_LLM_PROVIDER=）视为未设置，跟随主模型协议。
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def _inherit_browser_llm_provider(self) -> "Settings":
+        if self.browser_llm_provider is None:
+            self.browser_llm_provider = self.llm_provider
+        return self
 
     @field_validator("browser_context_window", mode="before")
     @classmethod
