@@ -23,6 +23,7 @@ from app.service.browse_trace import (
     BrowseTrace,
     cell_error,
     clipped,
+    progress_digest,
     save_trace,
     steps_from_messages,
 )
@@ -295,3 +296,35 @@ async def test_step_line_handler_swallows_a_broken_receiver() -> None:
     with trace.capture():
         await asyncio.to_thread(logging.getLogger("browser_use.agent.loop").info, "step 3: print(1)")
     assert [entry["step"] for entry in trace.logs] == [3]
+
+
+def test_progress_digest_marks_success_and_failure_per_step() -> None:
+    records = [
+        {
+            "step": 1,
+            "ok": True,
+            "error": None,
+            "text": "打开国家法律法规数据库首页",
+            "code": "await page.goto('https://flk.npc.gov.cn/')",
+            "result": "打开 https://flk.npc.gov.cn/ 成功",
+        },
+        {
+            "step": 2,
+            "ok": False,
+            "error": "Traceback (most recent call last):\n  at page.goto\nTimeoutError: navigation timed out",
+            "code": "await page.goto('https://flk.npc.gov.cn/detail')",
+            "text": "",
+            "result": "",
+        },
+    ]
+    lines = progress_digest(records)
+    assert len(lines) == 2
+    assert lines[0].startswith("步骤1 成功") and "打开国家法律法规数据库首页" in lines[0]
+    assert "访问：https://flk.npc.gov.cn/" in lines[0]
+    assert lines[1].startswith("步骤2 失败：TimeoutError: navigation timed out")
+
+
+def test_progress_digest_keeps_only_the_last_steps() -> None:
+    records = [{"step": n, "ok": True, "text": f"第{n}步", "code": "", "result": ""} for n in range(1, 21)]
+    lines = progress_digest(records, max_steps=3)
+    assert [line.split("｜")[0] for line in lines] == ["步骤18 成功", "步骤19 成功", "步骤20 成功"]

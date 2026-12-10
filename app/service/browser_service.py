@@ -15,7 +15,7 @@ from app.agent.core.prompt import PromptBuilder
 from app.config.settings import Settings
 from app.schema.document import BrowseResult
 from app.schema.usage import TokenUsage
-from app.service.browse_trace import BrowseTrace, clipped, save_trace
+from app.service.browse_trace import BrowseTrace, clipped, progress_digest, save_trace
 
 logger = logging.getLogger(__name__)
 
@@ -325,6 +325,9 @@ class BrowserService:
                 "downloads": downloads,
             }
             summary["usage"]["model"] = self.settings.effective_browser_llm_model
+            # On a failed run this is what the browse tool reports to the main
+            # model as "how far the sub-agent got", instead of a bare error.
+            summary["progress"] = progress_digest(records) if error else []
             trace_file = await save_trace(
                 self.settings.browse_trace_dir,
                 self.settings.agent_space_dir,

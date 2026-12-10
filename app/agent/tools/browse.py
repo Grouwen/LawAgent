@@ -217,6 +217,23 @@ def build_browse_tool(browser: BrowserService, settings: Settings) -> BaseTool:
             lines.append(f"错误：{result.error}")
         lines.extend(["", "浏览结果：", text.strip()])
 
+        if result.status != "completed":
+            progress = (result.trace or {}).get("progress") or []
+            lines.extend(
+                [
+                    "",
+                    "子代理执行进展（失败前的逐步小结，不是最终结果）：",
+                    *(
+                        [f"- {line}" for line in progress]
+                        or ["- （子代理在任何步骤产出前就失败，没有可总结的进展）"]
+                    ),
+                    "",
+                    "失败处理：不要把以上内容当作任务结果。可原样重试一次；仍失败时"
+                    "改用 fetch_url / web_search 或 ask_user 说明该站点暂时无法浏览，"
+                    "不得编造页面内容。",
+                ]
+            )
+
         if result.downloads:
             lines.extend(
                 [

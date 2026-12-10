@@ -196,6 +196,42 @@ def clipped(step: dict[str, Any]) -> dict[str, Any]:
     return view
 
 
+# For the failure digest: up to three URLs a step touched.
+_URL_RE = re.compile(r"https?://[^\s<>\"'）)】\]]+")
+
+
+def progress_digest(records: list[dict[str, Any]], max_steps: int = 12) -> list[str]:
+    """One compact line per step: what the sub-agent said/did and whether it worked.
+
+    Built from the step records, so it works even when the run died mid-way —
+    this is what the browse tool hands the main model as "how far it got"
+    instead of a bare error string.
+    """
+    lines: list[str] = []
+    for record in records[-max_steps:]:
+        number = record.get("step", "?")
+        if record.get("ok"):
+            head = f"步骤{number} 成功"
+        else:
+            reason = str(record.get("error") or record.get("outcome") or "未知原因")
+            head = f"步骤{number} 失败：{truncate(_last_line(reason), 120)}"
+        said = " ".join(str(record.get("text") or "").split())
+        detail = said or " ".join(str(record.get("code") or "").split())
+        if detail:
+            head += f"｜{truncate(detail, 200)}"
+        urls: list[str] = []
+        for match in _URL_RE.findall(str(record.get("result") or "") + str(record.get("code") or "")):
+            url = match.rstrip(".,;:!?，。；：！？、")
+            if url not in urls and "login" not in url.lower():
+                urls.append(url)
+            if len(urls) >= 3:
+                break
+        if urls:
+            head += f"｜访问：{'、'.join(urls)}"
+        lines.append(head)
+    return lines
+
+
 class StepLineHandler(logging.Handler):
     """Hands browser-use's log records to the trace, never raising into browser-use."""
 
