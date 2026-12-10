@@ -6,8 +6,8 @@ from pathlib import Path
 
 from app.util.files import write_bytes_async
 from app.util.images import (
-    MAX_IMAGE_BYTES,
     IMAGE_TYPES,
+    MAX_IMAGE_BYTES,
     content_type_for_suffix,
     image_path,
     sniff_image_type,

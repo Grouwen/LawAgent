@@ -6,7 +6,7 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field
 
 from app.config.settings import Settings
-from app.util.images import image_block, IMAGE_ID_PATTERN
+from app.util.images import IMAGE_ID_PATTERN, image_block
 
 logger = logging.getLogger(__name__)
 

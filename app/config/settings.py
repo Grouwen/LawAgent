@@ -132,7 +132,7 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def _inherit_browser_llm_provider(self) -> "Settings":
+    def _inherit_browser_llm_provider(self) -> Settings:
         if self.browser_llm_provider is None:
             self.browser_llm_provider = self.llm_provider
         return self

@@ -89,13 +89,13 @@ def image_block(data: bytes, mime_type: str) -> dict:
 async def load_image_blocks(uploads_dir: Path, image_ids: list[str]) -> list[dict]:
     """Read uploaded images as multimodal content blocks, in order.
 
-    Missing or unreadable files are skipped with a text note instead of
-    failing the whole model call.
+    Missing or unreadable files become a text note instead of failing the
+    whole model call — the model learns the image is gone rather than silently
+    losing the reference.
     """
     import asyncio
 
     blocks: list[dict] = []
-    notes: list[str] = []
     for image_id in image_ids:
         try:
             path = image_path(uploads_dir, image_id)
@@ -107,5 +107,5 @@ async def load_image_blocks(uploads_dir: Path, image_ids: list[str]) -> list[dic
                 raise ValueError("图片超过 5MB 上限")
             blocks.append(image_block(data, mime))
         except (ValueError, FileNotFoundError, OSError):
-            notes.append(f"[图片 {image_id} 无法读取]")
+            blocks.append({"type": "text", "text": f"[图片 {image_id} 无法读取]"})
     return blocks

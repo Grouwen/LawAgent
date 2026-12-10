@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from app.util.images import IMAGE_TYPES, image_path, MAX_IMAGE_BYTES
+from app.util.images import IMAGE_TYPES, MAX_IMAGE_BYTES, image_path
 
 router = APIRouter(tags=["upload"])
 
@@ -19,7 +21,10 @@ def _upload_service(request: Request):
 
 
 @router.post("/upload")
-async def upload_image(request: Request, file: UploadFile = File(...)) -> dict:
+async def upload_image(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+) -> dict:
     """上传一张对话用图片，返回 image_id。
 
     之后把 image_id 放进 /chat/stream 请求的 images 字段即可。

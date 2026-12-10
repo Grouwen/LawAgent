@@ -21,11 +21,14 @@ async def agent_node(state: AgentState, runtime) -> dict:
     )
     messages = [system_message, *history]
 
-    await _expand_latest_images(messages, runtime.settings.uploads_dir)
+    # Only the model call sees inline image bytes; the state messages keep their
+    # [图片: id] markers so the checkpoint (and the history API) still carries
+    # which uploads belong to which turn.
+    llm_messages = await _expand_latest_images(messages, runtime.settings.uploads_dir)
 
     llm = runtime.llm.bind_tools(runtime.tools)
     accumulated = None
-    async for chunk in llm.astream(messages):
+    async for chunk in llm.astream(llm_messages):
         accumulated = chunk if accumulated is None else accumulated + chunk
 
     if accumulated is None:
@@ -45,29 +48,36 @@ async def agent_node(state: AgentState, runtime) -> dict:
     }
 
 
-async def _expand_latest_images(messages: list, uploads_dir) -> None:
-    """Turn the current turn's [图片: id] markers into inline image blocks.
+async def _expand_latest_images(messages: list, uploads_dir) -> list:
+    """Return a copy of `messages` with the current turn's images inline.
 
     Only the last human message is expanded: that is the turn whose upload the
-    user just sent. Older turns keep their text markers — the model can fetch
-    those images on demand through the read_image tool, so replays never carry
-    stale image bytes in every call.
+    user just sent. The caller's list and messages are never mutated — writing
+    the multimodal blocks back into the state messages would drop the
+    [图片: id] markers from the checkpoint, and the history API would lose
+    which uploads belong to which turn. Older turns keep their text markers —
+    the model can fetch those images on demand through the read_image tool, so
+    replays never carry stale image bytes in every call.
     """
     from langchain_core.messages import HumanMessage
 
-    for message in reversed(messages):
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
         if not isinstance(message, HumanMessage):
             continue
         if not isinstance(message.content, str):
-            return  # already multimodal or non-text; nothing to do
+            return messages  # already multimodal or non-text; nothing to do
         image_ids = find_image_ids(message.content)
         if not image_ids:
-            return
+            return messages
         blocks: list = []
         text = strip_image_markers(message.content)
         if text:
             blocks.append({"type": "text", "text": text})
         blocks.extend(await load_image_blocks(uploads_dir, image_ids))
-        if blocks:
-            message.content = blocks
-        return
+        if not blocks:
+            return messages
+        expanded = list(messages)
+        expanded[index] = HumanMessage(content=blocks, id=message.id)
+        return expanded
+    return messages
